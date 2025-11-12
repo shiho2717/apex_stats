@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Apex Ranked Overlay</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- Bootstrap（軽く使うだけ） -->
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+
+    <!-- 共通オーバーレイCSSを使う -->
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='overlay.css') }}"
+    />
+  </head>
+  <body>
+    <div class="overlay-root">
+      <!-- タイトル -->
+      <div class="title">APEX RANKED</div>
+
+      <!-- 本日ランク何戦目 -->
+      <div id="rank-game-count" class="game-count">
+        本日 1 戦目
+      </div>
+
+      <!-- RP合計（デカく） -->
+      <div class="rp-total-wrapper">
+        <div class="rp-total-label">RP合計</div>
+        <div id="total_rp" class="rp-total">+0</div>
+      </div>
+
+      <!-- 直近ランク戦歴 -->
+      <div class="recent-card">
+        <table class="recent-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>順位</th>
+              <th>KILL</th>
+              <th>DMG</th>
+              <th>RP</th>
+            </tr>
+          </thead>
+          <tbody id="recent-ranked-body">
+            <tr>
+              <td colspan="5">まだランク戦はありません</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <script>
+      async function fetchRankedToday() {
+        const res = await fetch("/api/today_ranked");
+        const data = await res.json();
+
+        const matches = data.matches || 0;
+        const nextMatchNum = matches + 1; // 「今この試合が何戦目」なので +1
+        document.getElementById(
+          "rank-game-count"
+        ).textContent = `本日 ランク ${nextMatchNum} 戦目`;
+
+        const totalRp = data.total_rp || 0;
+        const rpElem = document.getElementById("total_rp");
+        let sign = "";
+        if (totalRp > 0) sign = "+";
+        rpElem.textContent = `${sign}${totalRp}`;
+
+        // 色（プラス・マイナス）をクラスで切り替え
+        rpElem.classList.remove("rp-positive", "rp-negative", "rp-zero");
+        if (totalRp > 0) {
+          rpElem.classList.add("rp-positive");
+        } else if (totalRp < 0) {
+          rpElem.classList.add("rp-negative");
+        } else {
+          rpElem.classList.add("rp-zero");
+        }
+      }
+
+      async function fetchRecentRanked() {
+        const res = await fetch("/api/recent_ranked");
+        const data = await res.json();
+        const tbody = document.getElementById("recent-ranked-body");
+        tbody.innerHTML = "";
+
+        if (data.length === 0) {
+          tbody.innerHTML =
+            '<tr><td colspan="5">まだランク戦はありません</td></tr>';
+          return;
+        }
+
+        // 今日のランク戦何試合目まで終わってるか取得（rpテーブルと同期するため）
+        const resToday = await fetch("/api/today_ranked");
+        const todayData = await resToday.json();
+        const matches = todayData.matches || 0;
+
+        data.forEach((r, index) => {
+          // 一番新しい試合が「本日 ランク matches 戦目」
+          const gameNum = matches - index;
+
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${gameNum > 0 ? gameNum : "-"}</td>
+            <td>${r.placement}</td>
+            <td>${r.kills}</td>
+            <td>${r.damage}</td>
+            <td>${r.rp_change > 0 ? "+" + r.rp_change : r.rp_change}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      async function updateRankedOverlay() {
+        await fetchRankedToday();
+        await fetchRecentRanked();
+      }
+
+      updateRankedOverlay();
+      setInterval(updateRankedOverlay, 5000);
+    </script>
+  </body>
+</html>

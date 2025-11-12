@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+venv/
+apex_stats.db
+.DS_Store
+.idea/
+.vscode/
